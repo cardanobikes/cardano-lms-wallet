@@ -1,0 +1,168 @@
+# cardano-lms-wallet
+
+A post-quantum wallet for Cardano with a reusable address, on LMS hash-based signatures (RFC 8554, NIST SP 800-208). It works today, in Plutus V3, with no new builtins. LMS is a stateful scheme: a key is a tree of 1,024 one-time keys, and each leaf may sign once. Here the chain keeps the state too. The wallet's index UTxO holds the lowest leaf still allowed, every spend moves it up, and a signature from a leaf below it can never be accepted again.
+
+The verifier is cardanochest's [improve.blue](https://improve.blue) `aiken-lms` record entry, unchanged. For the other designs in this family see [post-quantum-cardano](https://github.com/cardanochest/post-quantum-cardano): a one-time-key vault ([cardano-pq-vault](https://github.com/cardanochest/cardano-pq-vault)), and stateless wallets on SLH-DSA and Falcon.
+
+**Cost:** on Cardano's preprod testnet a whole spend cost **0.42–0.43 ADA** in fees (0.46 for the first one, built without the fee grinding described below). That is close to the one-time-key vault (0.38–0.39) and about half of the SLH-DSA and Falcon wallets (0.89 and 0.94), with an address that is reused and can be staked. An ordinary payment is about 0.17. Execution is about 0.09 ADA of the fee (about 5% of a transaction's CPU limit and 6% of its memory); most of the rest is the 2,512-byte signature.
+
+Not audited. Testnet only. The keys in this repository are test keys.
+
+## How it works
+
+| | |
+|---|---|
+| Address | Payment credential: this script, with a seed output reference applied, so every wallet is its own script. Any stake credential: funds stay stakeable |
+| Token | Spending the seed mints one token (this script is also its minting policy, and it mints once). The token marks the index UTxO |
+| Index UTxO | The one wallet UTxO that holds the token. Its inline datum is `State { key, index }`: the 60-byte LMS public key that may sign, and the lowest leaf index still allowed |
+| Deposits | Plain UTxOs at the address. No datum needed, so any wallet can send to it |
+| Redeemer | `Authorize(signature)` (2,512 bytes) on the wallet's first input in the transaction; `Delegate` on its other inputs |
+| Signed message | `blake2b_256("cardanochest/lms-wallet/v1" ‖ cbor(input references) ‖ cbor(outputs))` |
+
+For the wallet's first input, the validator:
+
+1. finds the index UTxO among the inputs and reads `key` and `index`;
+2. finds the output that puts the token back at the wallet and reads the next state;
+3. runs the LMS verifier on the intent, which answers with the leaf `q` that signed, or −1;
+4. requires `q ≥ 0` and `q ≥ index`;
+5. requires the next index to be below 1,024, and
+   - with the same key: above `q`;
+   - with a new key: not negative, and the new key must be 60 bytes that start like a key of this kind.
+
+The wallet's other inputs pass because an earlier input from the same wallet exists: the ledger runs every input's script, so the transaction is valid only if that first one passes. One signature check per transaction.
+
+**What gets signed.** The same shape as the other cardanochest wallets: every input reference and every output, under this wallet's domain tag. The outputs include the index UTxO's next state, so nobody can change the next index or the next key. The signature can't cover the transaction id, because the body commits to the redeemer through `script_data_hash`.
+
+**Why the chain keeps the index.** The danger in a stateful scheme is signing two messages with one leaf, usually after restoring an old backup. Two things follow from keeping the index on chain:
+
+- A leaf below the stored index is dead even with a valid signature, whatever the signer's own records say.
+- Every spend takes the index UTxO, so of all the signatures a wallet has outstanding only one can land, and landing it cancels the rest.
+
+A wallet restored from its seed alone reads the index from the chain and continues. The signer still has to keep its own record, because the chain only knows about spends that were confirmed (rule 2 below). [QRL](https://docs-archive.theqrl.org/developers/ots) enforces one-time index use at protocol level; this is the same idea as a script.
+
+**Moving to a new key.** A spend may write a different key into the next state. The current key signs the outputs, so it authorizes its successor. A key lasts 1,024 spends; the spend that uses the last leaf has to name a new key, so the wallet can't be left pointing at a used-up one. The address doesn't change. [HarmonicLabs/winternitz-vault](https://github.com/HarmonicLabs/winternitz-vault) keeps a stable address the same way, with the current one-time key's hash in a UTxO marked by an NFT and rotated on every spend.
+
+**Cheaper signatures by grinding the fee.** An LMS check walks a number of hash-chain steps that depends on the message digest: 502 ± 37, always a multiple of 15. The signer can compute that number before it signs, and each lovelace added to the fee changes the message. So `preprod/lw.py` tries one-lovelace fee steps (64 by default) and keeps the first whose signature walks 435 steps or fewer. That is a standard RFC 8554 signature; the signer just picked which transaction to sign. It saves about 0.006 ADA of execution, and because the budget is known before the signature exists it removes the safety margin (about 0.02 ADA) a signer would otherwise pay. WOTS+C and the HarmonicLabs vault's builder grind for the same reason.
+
+## Operating rules for a wallet
+
+1. **One key, one wallet, one signer.** Never use an LMS key in two wallets or copy its state to a second machine that also signs.
+2. **Never sign two different messages with one leaf.** `offchain/lmsw.py` records each leaf before the signature exists and refuses a second message for it. Asking again for the same message returns the same signature, which is what a resubmission needs. Two published signatures from one leaf leak enough to start forging with that leaf until the index moves past it.
+3. **After a restore from the seed, skip ahead.** The chain's index covers confirmed spends only. Start a few leaves above it, in case a signature was made and never landed.
+4. **Sign only from confirmed outputs.** The signature fixes inputs and outputs, not the transaction id: anyone can resubmit a pending spend with their own collateral, validity interval or metadata ([tested on preprod](https://github.com/cardanochest/cardano-pq-vault#operating-rules-for-a-wallet) with the vault; this wallet signs the same shape). The funds still go where the owner signed. A child signed against the expected id fails; here that costs one leaf, and the child is signed again with the next.
+5. **Move to a new key in time.** `lmsw.py next` warns when 24 leaves are left.
+6. **One spend at a time.** Every spend takes the index UTxO, so a second spend waits for the first to confirm.
+7. **The index UTxO stays.** About 2 ADA sits in it for as long as the wallet lives. The token can't be burned or sent away.
+8. **Fees and collateral.** The wallet pays its own fee. The collateral input and its Ed25519 witness are classical, but collateral is only taken if a script fails.
+
+## Tests
+
+`aiken check` runs 30 tests on TEST keys (`gen/vectors.py`).
+
+- **Accepted:** a payment that moves the index up; a later leaf that skips ahead; three deposits merged with one signature; a move to a new key, and the new key spending; the last leaf handing over to a new key; minting the token with the seed.
+- **Rejected:** a leaf below the stored index (validly signed); a next state that keeps the signing leaf alive; the old key after a move; the last leaf keeping its key; a new key of the wrong length or at an index past its last leaf; a changed amount, payee, next index or next key; an extra output; an added input; another key's signature; four tampered signatures; an invalid signature under a negative index; minting without the seed, a second token, another name, burning.
+- **Fails:** no index UTxO going back; the token leaving the wallet; no index UTxO coming in (all three with valid signatures); a first input without the signature; another script's input coming first; a missing own input.
+
+The verifier exported from this project is byte for byte the improve.blue record program (1,193 bytes, sha256 `c5ba93f2…ca28` of the flat bytes). Inside the wallet script, 268 broken signatures in place of a valid one were all refused on the judge (`measure/mutations.py`): single-bit flips across every field, wrong lengths, other leaf numbers and typecodes, swapped chain values and a valid signature of another message. `offchain/lmsw.py`'s signer matches the challenge's independent Python reference byte for byte, and its verifier agrees with the judge's expected results on 651 generated cases.
+
+## Measured (judge, pinned PV11 cost model)
+
+Full ScriptContexts traced from Aiken, on improve.blue's `uplc-judge`. Script: 2,343 bytes of flat UPLC; 2,390 bytes on chain, with a seed applied and the CBOR wrapper.
+
+| Case | CPU | Memory | Execution |
+|---|---|---|---|
+| Pay, the signed input (570 chain steps) | 559.0M (5.6%) | 983,900 (6.0%) | 0.0971 ADA |
+| Pay, another wallet input | 19.5M | 45,383 | 0.0040 ADA |
+| Merge three deposits, the signed input | 546.3M | 977,896 | 0.0958 ADA |
+| Pay and move to a new key | 528.0M | 950,846 | 0.0929 ADA |
+| Last leaf hands over to a new key | 504.0M | 920,657 | 0.0895 ADA |
+| Tampered signature; leaf below the index | | | fail |
+
+Percentages are of a mainnet transaction's limits (10B CPU, 16.5M memory). On the ledger's own evaluator, with preprod's parameters, a check costs about 251M CPU and 614K memory plus 538K CPU and 657 memory per chain step. In those dry runs 44 fresh signatures were all accepted. The 24 made with the first version of the script ranged from 420 to 600 chain steps, and from 0.086 to 0.100 ADA for the signed input.
+
+## On preprod
+
+9 December 2026, blocks 5,510,139 to 5,510,143. Koios confirms every transaction, with every script valid. Wallet: [`addr_test1wq867q0rw82zdaz2hszvjue6hrxcuaxx920gelmzgdr03pqfm8ysw`](https://preprod.cardanoscan.io/address/addr_test1wq867q0rw82zdaz2hszvjue6hrxcuaxx920gelmzgdr03pqfm8ysw), script hash `0faf01e371d426f44abc04c9733ab8cd8e74c62a9e8cff624346f884`.
+
+| Transaction | Fee (tADA) | Size | Leaf, chain steps | Signed input used |
+|---|---|---|---|---|
+| [Setup](https://preprod.cardanoscan.io/transaction/c7c127b93eeaf89d60c41925beaaf5c58ff4d88baf713298fe1e914b046ccbe2): mints the token, makes the index UTxO (key 0, index 0), publishes the script, deposits 100 + 50 with no datum | 0.411501 | 5,463 B | | |
+| [Pay](https://preprod.cardanoscan.io/transaction/81622dc2d8c82f4d24885f439b7948c8bfd24d819a8228edb8d381ad91a346f7): index UTxO and both deposits, one signature; 5 out, the rest back to the same address | 0.456948 | 3,220 B | key 0 leaf 0, 510 | 525.6M, 952K |
+| [Reuse](https://preprod.cardanoscan.io/transaction/21170258114f17c579710ba6afe675b2e7c4930d94f49215e529e358d2c269ca): same address and key; 100 out | **0.425580** | 3,166 B | key 0 leaf 1, 420 | 472.2M, 889K |
+| [Move](https://preprod.cardanoscan.io/transaction/990f4ffc41d31feee347f1b1fe74259ec54b0418f984457c8fe7097c001cd890): key 0 signs a state that names key 1 | **0.423939** | 3,129 B | key 0 leaf 2, 435 | 465.8M, 894K |
+| [Close](https://preprod.cardanoscan.io/transaction/144bf76a209540d61d06035d8a30a0f0ba82d4cc462069bfde0864e43df7e5aa): key 1 pays out everything but the index UTxO | **0.423946** | 3,129 B | key 1 leaf 0, 420 | 457.2M, 882K |
+
+- **The pay was built without grinding.** Its fee was fixed for a budget wide enough for almost any signature; with the signed input's budget at exactly what it used, the minimum was 0.438. The three spends after it ground the fee (25, 12 and 19 tries) and paid within 0.005 ADA of their exact minimums.
+- **Where a 0.4256 fee goes:** 0.295 for the transaction's bytes (0.110 of it the signature), 0.036 for the reference script, 0.095 for execution.
+- **Dry runs on the ledger evaluator before going live** (made-up UTxOs, a throwaway key): a tampered signature, a leaf below the index, a state that isn't moved up, the token leaving the wallet, the last leaf keeping its key and a 59-byte new key were all refused. A plain spend, a move to a new key and the last leaf handing over were accepted.
+- An earlier version of the script, without the last-leaf and new-key rules, made the same five transactions the same way a few minutes before (`preprod/2026-12-09.json`).
+
+How the run was made, and the record: [preprod/](preprod/README.md).
+
+## Limits
+
+- **Not audited.** Research code, tested on a testnet.
+- **Stateful.** The chain's index removes the worst failure, not all of them: rules 1 to 3 are still the signer's job.
+- **The verifier depends on what the compiler emits.** It is tuned Aiken, and its checks were audited on the compiled record program. Here it is compiled into a larger validator; it exports to the same bytes, and the validator's tests and 44 ledger-evaluated signatures pass, but the embedded copy hasn't had the record's full audit.
+- **The transaction id isn't fixed until confirmed, a signed spend's validity interval is advisory, and metadata isn't covered** (rule 4). A spend that lands cancels this wallet's other outstanding signatures.
+- **A new key isn't proven.** The script checks its shape, not that the owner holds it. A wrong key locks the wallet.
+- **One parameter set:** L = 1, LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W4.
+- **The stake credential is classical** if it's a key: breaking it lets someone redelegate and take rewards, though not spend. The collateral key is classical too.
+- **Mainnet's memory limit** is 16.5M per transaction (preprod's is 17.5M); this wallet uses about 1M.
+
+## Reproduce
+
+Aiken v1.1.21 (the challenge's pinned compiler) and Python 3.8+:
+
+```
+aiken check
+```
+```
+python3 offchain/lmsw.py selftest
+```
+```
+python3 gen/vectors.py
+```
+
+Judge measurements, with `uplc-judge` from https://github.com/Ryun1/cardano-pq-challenges (`challenges/aiken-lms/judge`). The cases pass the seed first, then the ScriptContext:
+
+```
+uplc-judge import measure/wallet.json --out wallet.flat.hex
+```
+```
+uplc-judge eval --program wallet.flat.hex --cases measure/cases.json
+```
+
+The verifier alone, to compare with the record program:
+
+```
+aiken export --module lms --name hss_verify --trace-level silent
+```
+
+A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
+
+## Layout
+
+- `validators/wallet.ak`: the wallet (spend and mint) and its tests.
+- `lib/lms.ak`: the LMS verifier, the improve.blue `aiken-lms` entry `cardanochest-marker-byte`, unchanged.
+- `lib/lms_wallet.ak`: the state datum and the signed intent.
+- `lib/wallet_vectors.ak`, `gen/`: TEST keys and signatures, and their generator.
+- `offchain/lmsw.py`: keys, leaf records, intents, signing and verifying. Standard library only.
+- `preprod/`: the transaction builder used on preprod (`lw.py`), how to run it, and the run record.
+- `measure/`: judge inputs and results.
+
+## Credits and sources
+
+- **Ryun1 / improve.blue:** the `aiken-lms` challenge this verifier was built for, the `uplc-judge`, its pinned cost model, its case generator and its Python reference (`lms_ref.py`), which the signer here was checked against: https://github.com/Ryun1/cardano-pq-challenges
+- **LMS:** RFC 8554 (McGrew, Curcio, Fluhrer); NIST SP 800-208. State handling: RFC 10033.
+- **HarmonicLabs/winternitz-vault:** the first Winternitz vault on Cardano; signing the serialised inputs and outputs instead of the transaction id; a stable address through a key UTxO marked by an NFT; grinding the message by bumping the fee: https://github.com/HarmonicLabs/winternitz-vault
+- **QRL:** one-time signature indexes enforced by the ledger: https://docs-archive.theqrl.org/developers/ots
+- **WOTS+C:** Hülsing, Kudinov, Ronen and Yogev, "SPHINCS+C: Compressing SPHINCS+ With (Almost) No Cost", IEEE S&P 2023, for grinding a Winternitz message.
+- **cardanochest's other wallets:** the first-input rule and the intent come from [cardano-passkey-wallet](https://github.com/cardanochest/cardano-passkey-wallet) and [cardano-pq-vault](https://github.com/cardanochest/cardano-pq-vault); the Plutus Data encoder and transaction reader in `lmsw.py` follow the vault's `pqv.py` and [cardano-falcon-wallet](https://github.com/cardanochest/cardano-falcon-wallet)'s `pdata.py`. The re-wrap tests cited in rule 4 are in the vault's repository.
+- **Aiken** and **aiken-lang/stdlib** (v3.1.0).
+- **IntersectMBO** cardano-node and cardano-cli, **IOG**'s Mithril (which bootstrapped the preprod node) and **Koios** (an independent check that the preprod transactions landed with valid scripts).
+- **This repository:** cardanochest (BIKES stake pool), author. Research, code and measurements were done with Claude (Anthropic) as an AI assistant.
+
+## License
+
+Apache-2.0.

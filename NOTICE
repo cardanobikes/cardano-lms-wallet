@@ -1,0 +1,11 @@
+cardano-lms-wallet
+Copyright 2026 cardanochest
+Licensed under the Apache License, Version 2.0.
+
+lib/lms.ak is the improve.blue aiken-lms submission "cardanochest-marker-byte". It builds on that
+challenge's baseline verifier:
+
+  improve.blue
+  Copyright 2026 the improve.blue contributors
+  Licensed under the Apache License, Version 2.0.
+  https://github.com/Ryun1/cardano-pq-challenges

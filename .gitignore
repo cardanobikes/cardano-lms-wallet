@@ -1,0 +1,8 @@
+build/
+__pycache__/
+# a live run's working files: never commit keys
+keys/
+work/
+live.json
+*.skey
+preprod/run/

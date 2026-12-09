@@ -1,0 +1,9 @@
+{
+ "pay-signed-input": true,
+ "pay-other-input": true,
+ "pay-tampered-signature": false,
+ "pay-leaf-below-index": false,
+ "pay-and-move-to-new-key": true,
+ "consolidate-signed-input": true,
+ "last-leaf-hands-over": true
+}

@@ -1,0 +1,11 @@
+name = "cardanochest/cardano-lms-wallet"
+version = "0.0.0"
+compiler = "v1.1.21"
+plutus = "v3"
+license = "Apache-2.0"
+description = "Post-quantum script wallet for Cardano on LMS hash-based signatures (RFC 8554), with the leaf index kept on chain"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v3.1.0"
+source = "github"

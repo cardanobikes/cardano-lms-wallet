@@ -1,0 +1,55 @@
+{
+ "network": "preprod (testnet magic 1), protocol version 11",
+ "date": "2026-12-09",
+ "note": "No keys are in this file. Execution figures are from the ledger's script evaluator (cardano-cli conway transaction calculate-plutus-script-cost online) just before each submission; fees, sizes and blocks from Koios.",
+ "wallet": {
+  "script_hash": "0faf01e371d426f44abc04c9733ab8cd8e74c62a9e8cff624346f884",
+  "script_bytes": 2390,
+  "address": "addr_test1wq867q0rw82zdaz2hszvjue6hrxcuaxx920gelmzgdr03pqfm8ysw",
+  "seed": "87c49297a1c7c22597f1ff254f2d12f73bc86c0b9e6cf5d70db69e64d99c7b87#0",
+  "reference_script": "c7c127b93eeaf89d60c41925beaaf5c58ff4d88baf713298fe1e914b046ccbe2#0",
+  "key_0": "000000010000000600000003ed5ba6089c9ee72da751cb359025074b58e07278bccdf289e3c8b514a02cbc7ecbbee63ce30173d08dd8c43b07b7e5d9",
+  "key_1": "00000001000000060000000390b74ab3f200c2fce658ee47d6452bd43398d6b084e0d8fc224c57af185be41cdef052b1086ea580594cd5eb2e202374"
+ },
+ "transactions": {
+  "setup": {"txid": "c7c127b93eeaf89d60c41925beaaf5c58ff4d88baf713298fe1e914b046ccbe2", "block": 5510139, "time_utc": "20:30:29", "fee": 411501, "size": 5463,
+            "what": "spends the seed, mints the token, creates the index UTxO (key 0, index 0), a reference-script output and deposits of 100 and 50 tADA with no datum"},
+  "pay": {"txid": "81622dc2d8c82f4d24885f439b7948c8bfd24d819a8228edb8d381ad91a346f7", "block": 5510140, "time_utc": "20:30:46", "fee": 456948, "size": 3220,
+          "key": 0, "leaf": 0, "chain_steps": 510, "grind_tries": 1, "intent": "856cac28597b261156bd542697f4f333dd116e6de543f476bef77351732f6f30",
+          "declared_units_signed_input": [660000000, 1110000], "min_fee_with_signed_input_exact": 438146, "next_state": {"key": 0, "index": 1},
+          "used": [{"cpu": 525593709, "mem": 952088, "lovelace": 92831}, {"cpu": 22147109, "mem": 49577, "lovelace": 4458}, {"cpu": 19521632, "mem": 45383, "lovelace": 4027}],
+          "what": "index UTxO and both deposits, one signature; 5 tADA out, the rest back to the wallet"},
+  "reuse": {"txid": "21170258114f17c579710ba6afe675b2e7c4930d94f49215e529e358d2c269ca", "block": 5510141, "time_utc": "20:30:55", "fee": 425580, "size": 3166,
+            "key": 0, "leaf": 1, "chain_steps": 420, "grind_tries": 25, "intent": "313c192a7a580c697dcc10fac199d69b5ca0803572c68e446c049518b82dc1dc",
+            "declared_units_signed_input": [494948583, 920869], "min_fee_with_signed_input_exact": 422088, "next_state": {"key": 0, "index": 2},
+            "used": [{"cpu": 472203973, "mem": 889166, "lovelace": 85351}, {"cpu": 19521632, "mem": 45383, "lovelace": 4027}],
+            "what": "same address and key; 100 tADA out, the rest back to the wallet"},
+  "move": {"txid": "990f4ffc41d31feee347f1b1fe74259ec54b0418f984457c8fe7097c001cd890", "block": 5510142, "time_utc": "20:31:12", "fee": 423939, "size": 3129,
+           "key": 0, "leaf": 2, "chain_steps": 435, "grind_tries": 12, "intent": "4d4eb05f45fc4fd62e797da6df66397b8535b0c3f31ec17ec49036fd0674416b",
+           "declared_units_signed_input": [494948583, 920869], "min_fee_with_signed_input_exact": 420249, "next_state": {"key": 1, "index": 0},
+           "used": [{"cpu": 465770434, "mem": 893538, "lovelace": 85140}, {"cpu": 19521632, "mem": 45383, "lovelace": 4027}],
+           "what": "key 0 signs a state that names key 1"},
+  "close": {"txid": "144bf76a209540d61d06035d8a30a0f0ba82d4cc462069bfde0864e43df7e5aa", "block": 5510143, "time_utc": "20:32:00", "fee": 423946, "size": 3129,
+            "key": 1, "leaf": 0, "chain_steps": 420, "grind_tries": 19, "intent": "b71a5f1612fab4d9414f04436758636929fd7475f0cfbaf075b0030bd1795691",
+            "declared_units_signed_input": [494948583, 920869], "min_fee_with_signed_input_exact": 418948, "next_state": {"key": 1, "index": 1},
+            "used": [{"cpu": 457188105, "mem": 881725, "lovelace": 83839}, {"cpu": 19521632, "mem": 45383, "lovelace": 4027}],
+            "what": "key 1 pays out everything but the index UTxO"}
+ },
+ "dry_runs": {
+  "how": "lw.py dry: the real script and reference script on made-up UTxOs with a throwaway key, through cardano-cli conway transaction calculate-plutus-script-cost offline",
+  "accepted": ["ok", "rotate (move to a new key)", "last-leaf (leaf 1023 hands over to a new key)", "spread: 20 of 20 fresh signatures"],
+  "refused": ["tamper (one bit of the signature)", "stale (leaf 3 when the index is 5)", "stuck (leaf 5 signs, the next state says 5)",
+              "token-out (the index UTxO sent to another address)", "exhaust (leaf 1023 keeps its key at index 1024)", "bad-key (a 59-byte new key)"]
+ },
+ "first_version": {
+  "note": "The same five transactions with the script before the last-leaf and new-key rules were added (hash a8a70ac3..., 2,320 bytes). Its dry-run spread: 24 of 24 fresh signatures accepted, 420 to 600 chain steps, 85,714 to 99,512 lovelace for the signed input.",
+  "script_hash": "a8a70ac37e54173e95ba25f88bf5fc20606e20c979f33eba97cbd12a",
+  "address": "addr_test1wz52wzkr0e2pw054hgjl3zl4lssxqm3qe9ulx046jl9az2ssh4uk4",
+  "setup": {"txid": "d5ad829400f80744ce9c6aaa9a4909d0e2b82b124c0759bed82f92bf09dd1f9d", "block": 5510122, "fee": 399313, "size": 5287},
+  "pay": {"txid": "b64285f94a1b017b1d95c285570bc6ad5958456fd6f134753487de4a02892d33", "block": 5510123, "fee": 455898, "size": 3220, "leaf": 0, "chain_steps": 480},
+  "reuse": {"txid": "87c49297a1c7c22597f1ff254f2d12f73bc86c0b9e6cf5d70db69e64d99c7b87", "block": 5510124, "fee": 424479, "size": 3166, "leaf": 1, "chain_steps": 435},
+  "move": {"txid": "300a31266487031cb299d4ad3c7f0b55c7c7a430203ead2f0e58b34bde40c65b", "block": 5510125, "fee": 422891, "size": 3129, "leaf": 2, "chain_steps": 435},
+  "close": {"txid": "4df74b72033dafbe145777c2a7a21ce83749124900fd01a3318f7e2025c0e6f4", "block": 5510127, "fee": 422881, "size": 3129, "key": 1, "leaf": 0, "chain_steps": 405}
+ },
+ "funding": "payment key funded with 284.5 tADA in e2944ad1a94af4805490aa04d2655d477cf2b87751a56106a43c9f2d5fb23bef"
+}
