@@ -1,5 +1,7 @@
 # cardano-lms-wallet
 
+**Current version: [v3, the BIKES wallet](#v3-the-bikes-wallet)** (domain tag `BIKES/lms-wallet/v3`), run on preprod on 10 December 2026. v1 and v2 below are unchanged.
+
 A post-quantum wallet for Cardano with a reusable address, on LMS hash-based signatures (RFC 8554, NIST SP 800-208). It works today, in Plutus V3, with no new builtins. LMS is a stateful scheme: a key is a tree of 1,024 one-time keys, and each leaf may sign once. Here the chain keeps the state too. The wallet's index UTxO holds the lowest leaf still allowed, every spend moves it up, and a signature from a leaf below it can never be accepted again.
 
 The verifier is cardanobikes' [improve.blue](https://improve.blue) `aiken-lms` record entry, unchanged. For the other designs in this family see [post-quantum-cardano](https://github.com/cardanobikes/post-quantum-cardano): a one-time-key vault ([cardano-pq-vault](https://github.com/cardanobikes/cardano-pq-vault)), and stateless wallets on SLH-DSA and Falcon.
@@ -165,6 +167,36 @@ Aiken v1.1.21 compiles every `if`/`else` (and `and`, `or`, `when` on Bool) to `f
 
 Koios shows all four on chain, deposits +502 / −502 tADA and the vote recorded (`drep1y0w7tzed044hv3trs26ggjtvaqq5mczfa63hhva8qtmmmyq8h5s85`). Afterwards the node had no stake address and no DRep.
 
+## v3: the BIKES wallet
+
+v3 is v2 with the BIKES domain tag, `BIKES/lms-wallet/v3`. The logic, the costs and the rules are v2's; the script hash is new, and a v2 signature doesn't verify under v3 (test case `pay-v2-signature`). v1 and v2 stay as they are, so their preprod wallets and test vectors still check.
+
+- **Signed message:** `blake2b_256("BIKES/lms-wallet/v3" ‖ serialiseData([input refs, outputs, fee, mint, certificates, withdrawals, validity range, votes, proposals, treasury donation]))`
+- **Script:** `validators/wallet_v3.ak` with `lib/lms_wallet_v3.ak` (`wallet_v3.wallet_v3.else` in `plutus.json`), and its case-on-Bool build, the second entry in `plutus-casebool.json` (hash `e54ad0b6…`, 46 sites rewritten; the same tool rebuilds v2's `77276fb5…` exactly). v1 and v2 compile to the same bytes as before.
+- **Tests:** `gen/make_vectors_v3.py` writes `measure/v3/`: v2's 34 cases plus `pay-v2-signature`. The judge agrees with the model on all 35, for both builds (`measure/v3-casebool/`). A payment's checking run: 0.55B CPU, 0.95M memory, 0.095 ADA with case-on-Bool; 0.60B, 1.12M, 0.108 ADA as Aiken compiles it.
+
+### v3 on preprod (10 December 2026)
+
+The same cycle as v2, with a new key. [Koios](https://preprod.koios.rest) reports every script as valid.
+
+| Transaction | Run that checks | Block | Fee | Execution used |
+|---|---|---|---|---|
+| Register the stake credential, delegate to a pool, register as a DRep, delegate the wallet's votes to it | Index UTxO | 5,513,470 | 493,222 | 556M CPU, 0.94M memory (94,539); 4 runs defer (4,137) |
+| Withdraw 0 and vote Abstain on an InfoAction as the DRep | Index UTxO | 5,513,471 | 470,243 | 544M CPU, 0.94M memory (93,643); 2 runs defer (3,808, 4,161) |
+| Spend 100 tADA, retire the DRep, deregister (502 tADA of deposits back) | Index UTxO | 5,513,472 | 478,300 | 573M CPU, 0.98M memory (97,853); 3 runs defer (4,137, 6,521) |
+
+Amounts in lovelace.
+
+Transactions:
+- Setup (mint the index token into the index UTxO, reference script, 100 tADA to the wallet; funding key): [b1c8b573…](https://preprod.cardanoscan.io/transaction/b1c8b5731bf9e0aefa3ea86f0a99dd5bff5300dbec0e9bc2aa546e888f40350a)
+- Certificates: [d3c5abb0…](https://preprod.cardanoscan.io/transaction/d3c5abb08aba3529316dafdfe13cc8abf60817bf92acfc57f50acce52c2548ce)
+- Withdraw and vote: [6e0ca20a…](https://preprod.cardanoscan.io/transaction/6e0ca20af07a1c944e5164fa7dd27b0f8855880710df08757db4f2a8f7959112)
+- Spend and deregister: [058f78e2…](https://preprod.cardanoscan.io/transaction/058f78e2684512a79e01b7f0609be70bb5d704084fe9ee6d8965cfa8eedbd28b)
+
+The v3 script is `66d77e917447d79a9cadf4c6dddac810406c89f04993858623496513` (2,214 bytes with its seed). Wallet address `addr_test1xpndwl53w3ra0x5u4h6vdhw6eqgyqmyf7pye8pvxydyk2ymx6alfzaz867dfet05cmwa4jqsgpkgnuzfjwzcvg6fv5fsew37h7`, stake address `stake_test17pndwl53w3ra0x5u4h6vdhw6eqgyqmyf7pye8pvxydyk2ycd8lgd6`. The harness is [post-quantum-cardano/preprod](https://github.com/cardanobikes/post-quantum-cardano/tree/main/preprod) (`lms3.py --casebool live`).
+
+Preprod ran the case-on-Bool build with its own LMS key; leaves 0, 1 and 2 signed the three transactions, and the setup minted the index token.
+
 ## Limits
 
 - **Not audited.** Research code, tested on a testnet.
@@ -234,6 +266,7 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 
 ## Layout
 
+- `validators/wallet_v3.ak`, `lib/lms_wallet_v3.ak`, `gen/make_vectors_v3.py`, `measure/v3/`, `measure/v3-casebool/`: v3, the BIKES wallet.
 - `validators/wallet.ak`: the wallet (spend and mint) and its tests.
 - `lib/lms.ak`: the LMS verifier, the improve.blue `aiken-lms` entry `cardanochest-marker-byte`, unchanged.
 - `lib/lms_wallet.ak`: the state datum and the signed intent.
