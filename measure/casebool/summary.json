@@ -1,0 +1,39 @@
+{
+ "programs": {
+  "record": "lib/lms.ak as exported (improve.blue aiken-lms record, 1,193 B)",
+  "record_casebool": "the same after tools/casebool.py (16 sites, 1,115 B)"
+ },
+ "parts": {
+  "valid": {
+   "cases": 300,
+   "accepted": 300,
+   "errors": 0
+  },
+  "lengths": {
+   "cases": 4002,
+   "accepted": 2,
+   "errors": 8
+  },
+  "headers": {
+   "cases": 7168,
+   "accepted": 28,
+   "errors": 0
+  },
+  "flips": {
+   "cases": 20832,
+   "accepted": 0,
+   "errors": 0
+  },
+  "pairs": {
+   "cases": 145,
+   "accepted": 0,
+   "errors": 0
+  }
+ },
+ "mismatches": 0,
+ "valid_fee_lovelace": {
+  "record_mean": 75227,
+  "casebool_mean": 64425
+ },
+ "total_cases": 32447
+}

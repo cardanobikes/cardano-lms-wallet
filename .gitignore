@@ -6,3 +6,5 @@ work/
 live.json
 *.skey
 preprod/run/
+measure/casebool/*.json
+!measure/casebool/summary.json

@@ -135,6 +135,36 @@ A checking run costs 0.55–0.63B CPU and 1.03–1.14M memory (0.10–0.11 ADA);
 - **Costs:** offline and online evaluations matched exactly.
 - **Comparison:** each action cost about 0.49–0.52 ADA, against 0.90–0.91 for the SLH-DSA v2 and 0.95–0.97 for the Falcon v2.
 
+### v2 compiled with case-on-Bool
+
+Aiken v1.1.21 compiles every `if`/`else` (and `and`, `or`, `when` on Bool) to `force (case (constr 0 c (delay a) (delay b)) ifThenElse)`. Since protocol version 11, UPLC can `case` on a Bool directly, `(case c b a)`, and still evaluate only the chosen branch. `tools/casebool.py` rewrites the first form into the second in a decoded program. It leaves strict `ifThenElse` calls alone. The source, the rules and the signed message don't change, but the script hash does. `plutus-casebool.json` holds wallet_v2 after the rewrite (46 sites), ready for `aiken blueprint apply`.
+
+| | v2 as compiled | v2, case-on-Bool | Change |
+|---|---|---|---|
+| Script with a seed | 2,446 B | 2,221 B | −225 B |
+| Checking run, judge (accepted cases) | 0.102–0.111 ADA | 0.089–0.097 ADA | −12 to −13% |
+| Deferring run | 16.5–30.3M CPU | 15.2–28.9M CPU | −5 to −8% |
+| LMS verifier alone, 300 valid signatures | 75,227 lovelace | 64,425 lovelace | −14.4% |
+| Whole transaction on preprod | 0.492–0.517 ADA | 0.471–0.494 ADA | about −0.022 ADA |
+
+**Checked.**
+- The verifier (`lms.hss_verify`, which exports to the record's bytes) and its rewrite were run side by side on 32,447 inputs on the judge, built by `measure/casebool/gen.py` along the audit checklist: 300 valid signatures over random leaves and messages; every signature length from 0 to 3,400 and key length from 0 to 600; every value of every key-header and signature-header byte; leaf indexes past 1023 with keys whose level count matches; every single-bit change of key, message and signature (20,832); and wrong-length key/signature pairs that fit each other. Every result was identical, with 330 accepted, 8 evaluation errors (signatures under 8 bytes) and the rest −1 (`measure/casebool/summary.json`).
+- The rewritten wallet matches the model on all 34 v2 cases (`measure/v2-casebool/`).
+- The Haskell evaluator in cardano-cli and the preprod ledger accepted the case-on-Bool form.
+
+**Not checked:** the record audit's 355-case file wasn't available here, and neither the exhaustive digit and checksum sweep (feeding the program chosen message hashes) nor the root-readout forgery check was rerun. The rewrite only changes how a branch is taken, never which branch.
+
+**On preprod (10 Dec 2026)**, script `dde58b2d7d6b76456382b484496ce8014de049eea37bb3a702f7bd90`, with its own LMS key (key 1). The record is [preprod/2026-12-10-v2-casebool.json](preprod/2026-12-10-v2-casebool.json).
+
+| Tx | Leaf | Block | Fee (ADA) | The index spend used |
+|---|---|---|---|---|
+| Setup | | 5,513,142 | 0.389980 | mint 15.8M / 42K |
+| Register + delegate + register DRep + delegate votes | 0 | 5,513,143 | 0.493503 | 531M / 0.91M |
+| Withdraw 0 + vote Abstain | 1 | 5,513,144 | 0.470524 | 585M / 0.99M |
+| Spend the deposit + retire DRep + deregister | 2 | 5,513,146 | 0.478405 | 509M / 0.90M |
+
+Koios shows all four on chain, deposits +502 / −502 tADA and the vote recorded (`drep1y0w7tzed044hv3trs26ggjtvaqq5mczfa63hhva8qtmmmyq8h5s85`). Afterwards the node had no stake address and no DRep.
+
 ## Limits
 
 - **Not audited.** Research code, tested on a testnet.
@@ -188,6 +218,18 @@ uplc-judge import measure/v2/wallet_v2.json --out wallet_v2.flat.hex
 uplc-judge eval --program wallet_v2.flat.hex --cases measure/v2/cases.json
 ```
 
+The case-on-Bool build (Aiken's `uplc decode` and `uplc encode` round-trip the program exactly):
+
+```
+aiken uplc decode wallet_v2.flat > wallet_v2.uplc
+```
+```
+python3 tools/casebool.py wallet_v2.uplc wallet_v2_casebool.uplc
+```
+```
+aiken uplc encode wallet_v2_casebool.uplc --hex
+```
+
 A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 
 ## Layout
@@ -197,6 +239,7 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 - `lib/lms_wallet.ak`: the state datum and the signed intent.
 - `validators/wallet_v2.ak`, `lib/lms_wallet_v2.ak`: v2 (stake, DRep and votes; the v2 intent on the raw ScriptContext).
 - `gen/make_vectors_v2.py`, `measure/v2/`: v2's judge cases, the model's expected results and the judge's results.
+- `tools/casebool.py`, `plutus-casebool.json`, `measure/casebool/`, `measure/v2-casebool/`: the case-on-Bool rewrite, the rewritten wallet_v2, the verifier's differential check and the wallet's judge results.
 - `lib/wallet_vectors.ak`, `gen/`: TEST keys and signatures, and their generator.
 - `offchain/lmsw.py`: keys, leaf records, intents, signing and verifying. Standard library only.
 - `preprod/`: the transaction builder used on preprod (`lw.py`), how to run it, and the run record.

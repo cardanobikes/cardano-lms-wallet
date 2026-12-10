@@ -1,0 +1,152 @@
+{
+ "date": "2026-12-10",
+ "build": "plutus-casebool.json (wallet_v2 after tools/casebool.py)",
+ "script": {
+  "size": 2221,
+  "hash": "dde58b2d7d6b76456382b484496ce8014de049eea37bb3a702f7bd90",
+  "address": "addr_test1xrw7tzed044hv3trs26ggjtvaqq5mczfa63hhva8qtmmmyxauk9j6lttwezk8q45s3yke6qpfhsynm4r0we6wqhhhkgqyvayux",
+  "stake": "stake_test17rw7tzed044hv3trs26ggjtvaqq5mczfa63hhva8qtmmmyqavjfkp"
+ },
+ "seed": "18874c205bf265fcf8191d87776df86dd50c53c5ab6a28ad2a967327e33ccf13#1",
+ "key": 1,
+ "key_public": "0000000100000006000000037571e169c82cb9b3acdbd3eef7e986a793a236eb2a0d2d077d1d3d7a8509aa2faf41fce953a55a378a07b1431d743771",
+ "ref": "a89adddbeada83107a5532f3f4f6353463fadcc1630d4681b475092b31cc3b17#0",
+ "setup": {
+  "txid": "a89adddbeada83107a5532f3f4f6353463fadcc1630d4681b475092b31cc3b17",
+  "fee": 389980,
+  "costs": [
+   {
+    "cpu": 15764122,
+    "mem": 41562,
+    "lovelace": 3535
+   }
+  ],
+  "size": 5017,
+  "block": 5513142
+ },
+ "pool": "pool13la5erny3srx9u4fz9tujtl2490350f89r4w4qjhk0vdjmuv78v",
+ "action": "c079a664e1a82176391a1a6480bfc0c6c2ef0617c0af00f3938335e57f4932e1#0",
+ "leaves_used": [
+  0,
+  1,
+  2
+ ],
+ "txs": {
+  "certs": {
+   "txid": "efba011c01941b36bb8aa6089588e10b88cb42a56964c981cffdaf8cc19543ed",
+   "leaf": 0,
+   "intent": "148478e78adfcf37128077d21f3061692a16513f16b1c5da355a4c71da31a7c6",
+   "fee": 493503,
+   "declared": [
+    680000000,
+    1200000
+   ],
+   "costs": [
+    {
+     "cpu": 531147869,
+     "mem": 913333,
+     "lovelace": 90996
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    }
+   ],
+   "purpose": 1,
+   "size": 3374
+  },
+  "withdraw-vote": {
+   "txid": "19f6f0cef066f618b954e5b0d3babb07c9076cd52427ad401971e007cf005b74",
+   "leaf": 1,
+   "intent": "4cbb9ba81f9275942edfae94f7175d13d97d2c03b26293fc3dc90dc4265548a7",
+   "fee": 470524,
+   "declared": [
+    680000000,
+    1200000
+   ],
+   "costs": [
+    {
+     "cpu": 584719340,
+     "mem": 992377,
+     "lovelace": 99419
+    },
+    {
+     "cpu": 16628548,
+     "mem": 51332,
+     "lovelace": 4161
+    },
+    {
+     "cpu": 15247635,
+     "mem": 46942,
+     "lovelace": 3808
+    }
+   ],
+   "purpose": 1,
+   "size": 3232
+  },
+  "spend-dereg": {
+   "txid": "f3029d1f1b508f1651f788571056f442f38ef5735abbfd88e77de22a5f37b8bb",
+   "leaf": 2,
+   "intent": "cce89f6e81cf0eab9b74b02d90b0798a157d2952491b3beb00fc20eadb42452c",
+   "fee": 478405,
+   "declared": [
+    680000000,
+    1200000
+   ],
+   "costs": [
+    {
+     "cpu": 509469342,
+     "mem": 904239,
+     "lovelace": 88908
+    },
+    {
+     "cpu": 28909981,
+     "mem": 76880,
+     "lovelace": 6521
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    },
+    {
+     "cpu": 16593878,
+     "mem": 50963,
+     "lovelace": 4137
+    }
+   ],
+   "purpose": 1,
+   "size": 3221
+  }
+ },
+ "blocks": {
+  "certs": 5513143,
+  "withdraw-vote": 5513144,
+  "spend-dereg": 5513146
+ },
+ "index_utxo": [
+  "f3029d1f1b508f1651f788571056f442f38ef5735abbfd88e77de22a5f37b8bb#0",
+  3
+ ],
+ "returned": [
+  "f3029d1f1b508f1651f788571056f442f38ef5735abbfd88e77de22a5f37b8bb#1",
+  601521595
+ ],
+ "drep": "drep1y0w7tzed044hv3trs26ggjtvaqq5mczfa63hhva8qtmmmyq8h5s85"
+}
