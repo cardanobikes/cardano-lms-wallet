@@ -20,7 +20,7 @@ pub type State {
 }
 
 /// The message a spend signs: every input the transaction spends and every output it creates,
-/// the same shape cardanochest's other wallets sign. Input references are unique and consumed
+/// the same shape cardanobikes's other wallets sign. Input references are unique and consumed
 /// once, so a signature can't be replayed, and binding the outputs means nobody can redirect
 /// the funds or change the wallet's next state. It can't be the transaction id: the body
 /// commits to the redeemer through script_data_hash, and the redeemer carries the signature.

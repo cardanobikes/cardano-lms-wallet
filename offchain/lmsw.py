@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""lmsw.py: off-chain helper for cardano-lms-wallet (github.com/cardanochest/cardano-lms-wallet).
+"""lmsw.py: off-chain helper for cardano-lms-wallet (github.com/cardanobikes/cardano-lms-wallet).
 
 Python 3.8+, standard library only. Works with cardano-cli transaction files.
 

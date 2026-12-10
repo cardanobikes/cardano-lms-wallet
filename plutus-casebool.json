@@ -1,6 +1,6 @@
 {
   "preamble": {
-    "title": "cardanochest/cardano-lms-wallet",
+    "title": "cardanobikes/cardano-lms-wallet",
     "description": "Post-quantum script wallet for Cardano on LMS hash-based signatures (RFC 8554), with the leaf index kept on chain \u2014 wallet_v2 only, if/else rewritten to case-on-Bool (PV11) by tools/casebool.py",
     "version": "0.0.0",
     "plutusVersion": "v3",

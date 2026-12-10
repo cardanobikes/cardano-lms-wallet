@@ -1,6 +1,6 @@
 //// v2 of the LMS wallet: the wallet's script is also its stake credential and its DRep credential,
 //// and the signed intent covers certificates, withdrawals, votes, the fee and the validity range as
-//// well as inputs and outputs. Same intent as the other cardanochest wallets' v2, written with
+//// well as inputs and outputs. Same intent as the other cardanobikes wallets' v2, written with
 //// builtins on the raw ScriptContext so the signed bytes are exactly the ledger's.
 ////
 //// One difference from the stateless wallets: an LMS leaf may sign once, and the chain keeps the
