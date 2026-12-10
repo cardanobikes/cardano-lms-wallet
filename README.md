@@ -2,7 +2,7 @@
 
 A post-quantum wallet for Cardano with a reusable address, on LMS hash-based signatures (RFC 8554, NIST SP 800-208). It works today, in Plutus V3, with no new builtins. LMS is a stateful scheme: a key is a tree of 1,024 one-time keys, and each leaf may sign once. Here the chain keeps the state too. The wallet's index UTxO holds the lowest leaf still allowed, every spend moves it up, and a signature from a leaf below it can never be accepted again.
 
-The verifier is cardanochest's [improve.blue](https://improve.blue) `aiken-lms` record entry, unchanged. For the other designs in this family see [post-quantum-cardano](https://github.com/cardanochest/post-quantum-cardano): a one-time-key vault ([cardano-pq-vault](https://github.com/cardanochest/cardano-pq-vault)), and stateless wallets on SLH-DSA and Falcon.
+The verifier is cardanobikes' [improve.blue](https://improve.blue) `aiken-lms` record entry, unchanged. For the other designs in this family see [post-quantum-cardano](https://github.com/cardanobikes/post-quantum-cardano): a one-time-key vault ([cardano-pq-vault](https://github.com/cardanobikes/cardano-pq-vault)), and stateless wallets on SLH-DSA and Falcon.
 
 **Cost:** on Cardano's preprod testnet a whole spend cost **0.42–0.43 ADA** in fees (0.46 for the first one, built without the fee grinding described below). That is close to the one-time-key vault (0.38–0.39) and about half of the SLH-DSA and Falcon wallets (0.89 and 0.94), with an address that is reused and can be staked. An ordinary payment is about 0.17. Execution is about 0.09 ADA of the fee (about 5% of a transaction's CPU limit and 6% of its memory); most of the rest is the 2,512-byte signature.
 
@@ -31,7 +31,7 @@ For the wallet's first input, the validator:
 
 The wallet's other inputs pass because an earlier input from the same wallet exists: the ledger runs every input's script, so the transaction is valid only if that first one passes. One signature check per transaction.
 
-**What gets signed.** The same shape as the other cardanochest wallets: every input reference and every output, under this wallet's domain tag. The outputs include the index UTxO's next state, so nobody can change the next index or the next key. The signature can't cover the transaction id, because the body commits to the redeemer through `script_data_hash`.
+**What gets signed.** The same shape as the other cardanobikes wallets: every input reference and every output, under this wallet's domain tag. The outputs include the index UTxO's next state, so nobody can change the next index or the next key. The signature can't cover the transaction id, because the body commits to the redeemer through `script_data_hash`.
 
 **Why the chain keeps the index.** The danger in a stateful scheme is signing two messages with one leaf, usually after restoring an old backup. Two things follow from keeping the index on chain:
 
@@ -49,7 +49,7 @@ A wallet restored from its seed alone reads the index from the chain and continu
 1. **One key, one wallet, one signer.** Never use an LMS key in two wallets or copy its state to a second machine that also signs.
 2. **Never sign two different messages with one leaf.** `offchain/lmsw.py` records each leaf before the signature exists and refuses a second message for it. Asking again for the same message returns the same signature, which is what a resubmission needs. Two published signatures from one leaf leak enough to start forging with that leaf until the index moves past it.
 3. **After a restore from the seed, skip ahead.** The chain's index covers confirmed spends only. Start a few leaves above it, in case a signature was made and never landed.
-4. **Sign only from confirmed outputs.** The signature fixes inputs and outputs, not the transaction id: anyone can resubmit a pending spend with their own collateral, validity interval or metadata ([tested on preprod](https://github.com/cardanochest/cardano-pq-vault#operating-rules-for-a-wallet) with the vault; this wallet signs the same shape). The funds still go where the owner signed. A child signed against the expected id fails; here that costs one leaf, and the child is signed again with the next.
+4. **Sign only from confirmed outputs.** The signature fixes inputs and outputs, not the transaction id: anyone can resubmit a pending spend with their own collateral, validity interval or metadata ([tested on preprod](https://github.com/cardanobikes/cardano-pq-vault#operating-rules-for-a-wallet) with the vault; this wallet signs the same shape). The funds still go where the owner signed. A child signed against the expected id fails; here that costs one leaf, and the child is signed again with the next.
 5. **Move to a new key in time.** `lmsw.py next` warns when 24 leaves are left.
 6. **One spend at a time.** Every spend takes the index UTxO, so a second spend waits for the first to confirm.
 7. **The index UTxO stays.** About 2 ADA sits in it for as long as the wallet lives. The token can't be burned or sent away.
@@ -101,7 +101,7 @@ How the run was made, and the record: [preprod/](preprod/README.md).
 
 ## v2: stake, DRep and votes
 
-`validators/wallet_v2.ak` makes the same LMS key the wallet's stake credential and DRep credential. The script hash, with a seed applied, is the wallet's payment credential, its stake credential and its DRep credential, so an address with the script in both places has no Ed25519 key at all. It is the same design as the v2 of cardanochest's [SLH-DSA](https://github.com/cardanochest/cardano-slh-dsa-wallet#v2-on-preprod), [Falcon](https://github.com/cardanochest/cardano-falcon-wallet#v2-on-preprod) and [passkey](https://github.com/cardanochest/cardano-passkey-wallet#v2-on-preprod) wallets, with one difference that LMS's state forces.
+`validators/wallet_v2.ak` makes the same LMS key the wallet's stake credential and DRep credential. The script hash, with a seed applied, is the wallet's payment credential, its stake credential and its DRep credential, so an address with the script in both places has no Ed25519 key at all. It is the same design as the v2 of cardanobikes' [SLH-DSA](https://github.com/cardanobikes/cardano-slh-dsa-wallet#v2-on-preprod), [Falcon](https://github.com/cardanobikes/cardano-falcon-wallet#v2-on-preprod) and [passkey](https://github.com/cardanobikes/cardano-passkey-wallet#v2-on-preprod) wallets, with one difference that LMS's state forces.
 
 - **Purposes:** spending, minting (once, the wallet's token, as in v1), certificates, withdrawals and votes. Proposing is refused.
 - **Every authorized transaction spends the index UTxO.** A leaf may sign once, and the chain only knows a leaf is used when the index moves. So a transaction that registers, delegates, withdraws or votes also spends the index UTxO and puts it back with a higher index. The wallet's runs for certificates, withdrawals and votes pass only when the transaction spends from the wallet. They then defer to its first input, which checks the signature and the move of the index with the v1 rules.
@@ -121,7 +121,7 @@ How the run was made, and the record: [preprod/](preprod/README.md).
 
 A checking run costs 0.55–0.63B CPU and 1.03–1.14M memory (0.10–0.11 ADA); a deferring run costs 15–30M.
 
-**On preprod (10 Dec 2026)**, script `b215128951753607ce49cb6f36ee9b223f43aa34f70a0112fa35ca6f`, built with `preprod/lms2.py` in [post-quantum-cardano](https://github.com/cardanochest/post-quantum-cardano/tree/main/preprod). The record is [preprod/2026-12-10-v2.json](preprod/2026-12-10-v2.json).
+**On preprod (10 Dec 2026)**, script `b215128951753607ce49cb6f36ee9b223f43aa34f70a0112fa35ca6f`, built with `preprod/lms2.py` in [post-quantum-cardano](https://github.com/cardanobikes/post-quantum-cardano/tree/main/preprod). The record is [preprod/2026-12-10-v2.json](preprod/2026-12-10-v2.json).
 
 | Tx | Leaf | Block | Fee (ADA) | Size | The index spend used |
 |---|---|---|---|---|---|
@@ -252,11 +252,11 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 - **HarmonicLabs/winternitz-vault:** the first Winternitz vault on Cardano; signing the serialised inputs and outputs instead of the transaction id; a stable address through a key UTxO marked by an NFT; grinding the message by bumping the fee: https://github.com/HarmonicLabs/winternitz-vault
 - **QRL:** one-time signature indexes enforced by the ledger: https://docs-archive.theqrl.org/developers/ots
 - **WOTS+C:** Hülsing, Kudinov, Ronen and Yogev, "SPHINCS+C: Compressing SPHINCS+ With (Almost) No Cost", IEEE S&P 2023, for grinding a Winternitz message.
-- **cardanochest's other wallets:** the first-input rule and the intent come from [cardano-passkey-wallet](https://github.com/cardanochest/cardano-passkey-wallet) and [cardano-pq-vault](https://github.com/cardanochest/cardano-pq-vault); the Plutus Data encoder and transaction reader in `lmsw.py` follow the vault's `pqv.py` and [cardano-falcon-wallet](https://github.com/cardanochest/cardano-falcon-wallet)'s `pdata.py`. The re-wrap tests cited in rule 4 are in the vault's repository.
+- **cardanobikes' other wallets:** the first-input rule and the intent come from [cardano-passkey-wallet](https://github.com/cardanobikes/cardano-passkey-wallet) and [cardano-pq-vault](https://github.com/cardanobikes/cardano-pq-vault); the Plutus Data encoder and transaction reader in `lmsw.py` follow the vault's `pqv.py` and [cardano-falcon-wallet](https://github.com/cardanobikes/cardano-falcon-wallet)'s `pdata.py`. The re-wrap tests cited in rule 4 are in the vault's repository.
 - **Aiken** and **aiken-lang/stdlib** (v3.1.0).
 - **IntersectMBO plutus-ledger-api:** the Plutus V3 ScriptContext, TxCert and Voter encodings v2 reads.
 - **IntersectMBO** cardano-node and cardano-cli, **IOG**'s Mithril (which bootstrapped the preprod node) and **Koios** (an independent check that the preprod transactions landed with valid scripts).
-- **This repository:** cardanochest (BIKES stake pool), author. Research, code and measurements were done with Claude (Anthropic) as an AI assistant.
+- **This repository:** cardanobikes (BIKES stake pool), author. Research, code and measurements were done with Claude (Anthropic) as an AI assistant.
 
 ## License
 
