@@ -99,6 +99,42 @@ Percentages are of a mainnet transaction's limits (10B CPU, 16.5M memory). On th
 
 How the run was made, and the record: [preprod/](preprod/README.md).
 
+## v2: stake, DRep and votes
+
+`validators/wallet_v2.ak` makes the same LMS key the wallet's stake credential and DRep credential. The script hash, with a seed applied, is the wallet's payment credential, its stake credential and its DRep credential, so an address with the script in both places has no Ed25519 key at all. It is the same design as the v2 of cardanochest's [SLH-DSA](https://github.com/cardanochest/cardano-slh-dsa-wallet#v2-on-preprod), [Falcon](https://github.com/cardanochest/cardano-falcon-wallet#v2-on-preprod) and [passkey](https://github.com/cardanochest/cardano-passkey-wallet#v2-on-preprod) wallets, with one difference that LMS's state forces.
+
+- **Purposes:** spending, minting (once, the wallet's token, as in v1), certificates, withdrawals and votes. Proposing is refused.
+- **Every authorized transaction spends the index UTxO.** A leaf may sign once, and the chain only knows a leaf is used when the index moves. So a transaction that registers, delegates, withdraws or votes also spends the index UTxO and puts it back with a higher index. The wallet's runs for certificates, withdrawals and votes pass only when the transaction spends from the wallet. They then defer to its first input, which checks the signature and the move of the index with the v1 rules.
+- **Signed message:** `blake2b_256("cardanochest/lms-wallet/v2" ‖ serialiseData([input refs, outputs, fee, mint, certificates, withdrawals, validity range, votes, proposals, treasury donation]))`. These are TxInfo fields 0 (as references), 2–7, 12, 13 and 15, read with builtins from the raw ScriptContext, so the signed bytes are exactly the ledger's. Compared with v1, it also covers the fee and the validity range (see the vault's re-wrap tests).
+- **Fixed before signing:** because the fee is signed and the fee depends on the declared budget, the budget is declared before the leaf signs. A leaf can't sign a second message with a bumped fee, so the budget has room: 0.75B / 1.4M against 0.55–0.63B / 1.03–1.14M measured.
+- **Script:** 2,401 bytes on chain unapplied, 2,446 with a seed. v1's validator is unchanged and still compiles to the same code.
+
+**Judge** (`gen/make_vectors_v2.py`, 34 cases, `measure/v2/`): every case matches a Python model of the validator. The cases are:
+- pay; the other wallet input defers;
+- rejected signatures: tampered, another key, a v1 signature of the same spend, `Delegate` on the first input;
+- signed fields changed after signing: fee, validity range, an added withdrawal, an added donation, the delegated pool, the withdrawal amount, the vote;
+- index rules: a leaf below the index, the index not moved, the last leaf keeping its key, the last leaf handing over to a new key, a 59-byte new key, no index UTxO in, the index UTxO sent elsewhere;
+- certificates, a withdrawal and a vote deferring to the index spend;
+- a certificate without a wallet spend (refused);
+- minting once, minting two tokens, minting again;
+- proposing.
+
+A checking run costs 0.55–0.63B CPU and 1.03–1.14M memory (0.10–0.11 ADA); a deferring run costs 15–30M.
+
+**On preprod (10 Dec 2026)**, script `b215128951753607ce49cb6f36ee9b223f43aa34f70a0112fa35ca6f`, built with `preprod/lms2.py` in [post-quantum-cardano](https://github.com/cardanochest/post-quantum-cardano/tree/main/preprod). The record is [preprod/2026-12-10-v2.json](preprod/2026-12-10-v2.json).
+
+| Tx | Leaf | Block | Fee (ADA) | Size | The index spend used |
+|---|---|---|---|---|---|
+| Setup: mint, index UTxO (key 0, index 0), reference script, 100 tADA deposit | | 5,513,071 | 0.409780 | 5,572 B | mint 17.5M / 47K |
+| Register + delegate to a pool + register as DRep + delegate votes to it | 0 | 5,513,073 | 0.516926 | 3,374 B | 551M / 1.04M; 4 certificates defer (18.0M each) |
+| Withdraw 0 + vote Abstain on an InfoAction | 1 | 5,513,074 | 0.492216 | 3,232 B | 572M / 1.08M; withdrawal and vote defer |
+| Spend the deposit + retire the DRep + deregister | 2 | 5,513,075 | 0.500963 | 3,221 B | 578M / 1.09M; the deposit input and 2 certificates defer |
+
+- **Koios:** all four on chain; deposits +502 and −502 tADA; the vote is in its vote list (DRep `drep1ywep2y5f296nvp7wf89k7dhwnv3r7sa2xnms5qgjlg6u5mc5lthkq`, Abstain, block 5,513,074).
+- **The node afterwards:** no stake address and no DRep. The index UTxO stays at the wallet with index 3.
+- **Costs:** offline and online evaluations matched exactly.
+- **Comparison:** each action cost about 0.49–0.52 ADA, against 0.90–0.91 for the SLH-DSA v2 and 0.95–0.97 for the Falcon v2.
+
 ## Limits
 
 - **Not audited.** Research code, tested on a testnet.
@@ -107,7 +143,8 @@ How the run was made, and the record: [preprod/](preprod/README.md).
 - **The transaction id isn't fixed until confirmed, a signed spend's validity interval is advisory, and metadata isn't covered** (rule 4). A spend that lands cancels this wallet's other outstanding signatures.
 - **A new key isn't proven.** The script checks its shape, not that the owner holds it. A wrong key locks the wallet.
 - **One parameter set:** L = 1, LMS_SHA256_M32_H10, LMOTS_SHA256_N32_W4.
-- **The stake credential is classical** if it's a key: breaking it lets someone redelegate and take rewards, though not spend. The collateral key is classical too.
+- **The stake credential is classical** if it's a key: breaking it lets someone redelegate and take rewards, though not spend. v2 removes that by using the wallet's own script as the stake credential. The collateral key is classical in both.
+- **v2: every stake or governance action spends the index UTxO**, so it takes the wallet's one-spend-at-a-time slot and a leaf.
 - **Mainnet's memory limit** is 16.5M per transaction (preprod's is 17.5M); this wallet uses about 1M.
 
 ## Reproduce
@@ -139,6 +176,18 @@ The verifier alone, to compare with the record program:
 aiken export --module lms --name hss_verify --trace-level silent
 ```
 
+v2, with a cardano-falcon-wallet checkout next to this one (for `pdata.py` and `context.py`):
+
+```
+python3 gen/make_vectors_v2.py
+```
+```
+uplc-judge import measure/v2/wallet_v2.json --out wallet_v2.flat.hex
+```
+```
+uplc-judge eval --program wallet_v2.flat.hex --cases measure/v2/cases.json
+```
+
 A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 
 ## Layout
@@ -146,6 +195,8 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 - `validators/wallet.ak`: the wallet (spend and mint) and its tests.
 - `lib/lms.ak`: the LMS verifier, the improve.blue `aiken-lms` entry `cardanochest-marker-byte`, unchanged.
 - `lib/lms_wallet.ak`: the state datum and the signed intent.
+- `validators/wallet_v2.ak`, `lib/lms_wallet_v2.ak`: v2 (stake, DRep and votes; the v2 intent on the raw ScriptContext).
+- `gen/make_vectors_v2.py`, `measure/v2/`: v2's judge cases, the model's expected results and the judge's results.
 - `lib/wallet_vectors.ak`, `gen/`: TEST keys and signatures, and their generator.
 - `offchain/lmsw.py`: keys, leaf records, intents, signing and verifying. Standard library only.
 - `preprod/`: the transaction builder used on preprod (`lw.py`), how to run it, and the run record.
@@ -160,6 +211,7 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 - **WOTS+C:** Hülsing, Kudinov, Ronen and Yogev, "SPHINCS+C: Compressing SPHINCS+ With (Almost) No Cost", IEEE S&P 2023, for grinding a Winternitz message.
 - **cardanochest's other wallets:** the first-input rule and the intent come from [cardano-passkey-wallet](https://github.com/cardanochest/cardano-passkey-wallet) and [cardano-pq-vault](https://github.com/cardanochest/cardano-pq-vault); the Plutus Data encoder and transaction reader in `lmsw.py` follow the vault's `pqv.py` and [cardano-falcon-wallet](https://github.com/cardanochest/cardano-falcon-wallet)'s `pdata.py`. The re-wrap tests cited in rule 4 are in the vault's repository.
 - **Aiken** and **aiken-lang/stdlib** (v3.1.0).
+- **IntersectMBO plutus-ledger-api:** the Plutus V3 ScriptContext, TxCert and Voter encodings v2 reads.
 - **IntersectMBO** cardano-node and cardano-cli, **IOG**'s Mithril (which bootstrapped the preprod node) and **Koios** (an independent check that the preprod transactions landed with valid scripts).
 - **This repository:** cardanochest (BIKES stake pool), author. Research, code and measurements were done with Claude (Anthropic) as an AI assistant.
 
