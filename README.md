@@ -1,6 +1,6 @@
 # cardano-lms-wallet
 
-**Current version: [v3, the BIKES wallet](#v3-the-bikes-wallet)** (domain tag `BIKES/lms-wallet/v3`), run on preprod on 10 December 2026. v1 and v2 below are unchanged.
+**Current version: [v3, the BIKES wallet](#v3-the-bikes-wallet)** (domain tag `BIKES/lms-wallet/v3`), run on preprod on 10 December 2026. **[v4](#v4-gated-on-the-quantum-canary)** (`BIKES/lms-wallet/v4`, preprod 11 December 2026) adds a cheaper Ed25519 path that works only while the BIKES quantum canary is unclaimed; use v3 for a wallet that should never have a classical path. v1 and v2 below are unchanged.
 
 A post-quantum wallet for Cardano with a reusable address, on LMS hash-based signatures (RFC 8554, NIST SP 800-208). It works today, in Plutus V3, with no new builtins. LMS is a stateful scheme: a key is a tree of 1,024 one-time keys, and each leaf may sign once. Here the chain keeps the state too. The wallet's index UTxO holds the lowest leaf still allowed, every spend moves it up, and a signature from a leaf below it can never be accepted again.
 
@@ -197,6 +197,43 @@ The v3 script is `66d77e917447d79a9cadf4c6dddac810406c89f04993858623496513` (2,2
 
 Preprod ran the case-on-Bool build with its own LMS key; leaves 0, 1 and 2 signed the three transactions, and the setup minted the index token.
 
+## v4: gated on the quantum canary
+
+v4 is v3 with the domain tag `BIKES/lms-wallet/v4` and a second way to authorize a spend: an Ed25519 path that works only while the [BIKES quantum canary](https://github.com/cardanobikes/cardano-quantum-canary) is unclaimed. The LMS path is v3's and always works.
+
+- **Parameters:** the seed UTxO (as before), the canary's token policy and an owner key hash.
+- **Redeemers on the wallet's first input:**
+  - `Authorize(signature)`: the LMS path, unchanged. It spends the index UTxO and moves the leaf index up.
+  - `Classic`: the Ed25519 path. The owner's key hash is a required signer, so the ledger checks its signature over the whole transaction body. A reference input must hold the canary's token (quantity 1, empty name), and the index UTxO must not be among the inputs, so the LMS key and leaf index change only under an LMS signature.
+- **Why it closes:** the canary's token exists only while nobody has broken the canary's secp256k1 key. Claiming the canary burns it, so from then on no reference input can show it and only the LMS path is left.
+- **What it costs:** a `Classic` spend uses no LMS leaf and costs about half an LMS spend (preprod: 0.241 against 0.470 tADA).
+- **The trade-off:** someone who breaks Ed25519 without claiming the canary can use the `Classic` path. The canary catches only a breaker who would rather claim it (see the canary's README). Leave the owner unused, or keep using v3, for a wallet that should never have a classical path.
+- **Other wallet runs** (other inputs, certificates, withdrawals, votes) defer to the first input as in v3, so `Classic` also authorizes staking and governance.
+- **Script:** `validators/wallet_v4.ak` with `lib/lms_wallet_v4.ak` (`wallet_v4.wallet_v4.else` in `plutus.json`, 2,621 bytes unapplied, hash `429b433a…`), and its case-on-Bool build in `plutus-casebool.json` (2,360 bytes on the judge, hash `e19414cd…`, 53 sites rewritten). v1 to v3 compile to the same bytes as before.
+- **Tests:** `gen/make_vectors_v4.py` writes `measure/v4/`: v3's 35 cases re-signed under the v4 tag, `pay-v3-signature`, and 16 cases for the `Classic` path (accepted with the canary and the owner; refused without the canary, with a token of another policy, with a quantity of 2, without the owner, when it spends the index UTxO, with an LMS signature on a transaction that has no index UTxO, and with `Classic` on an LMS spend). The judge agrees with the model on all 52, for both builds (`measure/v4-casebool/`).
+
+| Check (judge, case-on-Bool build) | CPU | Memory | Execution |
+|---|---|---|---|
+| LMS payment, signing input | 570M | 979K | 97,574 |
+| `Classic` payment, signing input | 69M | 187K | 15,759 |
+| `Classic`, another wallet input | 29M | 79K | 6,702 |
+
+### v4 on preprod (11 December 2026)
+
+The case-on-Bool build, applied to a seed, the canary v2's policy (`742cfbac…`, the real canary, unclaimed) and the funding key's hash as owner. Script `2295d983caa2b4b902f8cf70c09f323240324dfd0fb9e185044e88eb` (2,476 bytes applied), wallet address `addr_test1xq3ftkvre23tfwgzlr8hpsylxgeyqvjdl58mncv9q38g36ezjhvc8j4zkjus97x0wrqf7v3jgqeymlg0h8sc2pzw3r4szpd5dh`. Every transaction was run through the node's evaluator before it was signed.
+
+| Transaction | Path | Fee | Execution used |
+|---|---|---|---|
+| Setup: mint the index token into the index UTxO (LMS key 0, index 0), reference script, 100 tADA to the wallet | mint | 422,171 | 19M CPU, 49K memory (4,242) |
+| Pay 10 tADA from the deposit, with the canary UTxO as a reference input and the owner as a required signer | `Classic` | 240,662 | 66M CPU, 178K memory (15,009) |
+| Pay 10 tADA from the change and move the index to 1 (leaf 0) | LMS | 470,360 | 533M CPU, 933K memory (92,270); the other input defers (6,702) |
+
+Amounts in lovelace. Transactions: setup [0bd1e344…](https://preprod.cardanoscan.io/transaction/0bd1e3444f866625be4ab66529e8474b5beb57611da4ff8b797762929c4b741a), `Classic` [c89322d8…](https://preprod.cardanoscan.io/transaction/c89322d8346177e71fd47a6f836a961ac39bc208715163bab8f986a7e07c5d7b), LMS [ebe5761f…](https://preprod.cardanoscan.io/transaction/ebe5761f3d3291980a9d244f933a081e187f371c929d9f4e3e8727ae39bc9a2b).
+
+Refused by the node's evaluator, nothing submitted: a `Classic` spend of the wallet's remaining UTxO without the canary reference input, and one without the owner as a required signer. The same transaction with both built (the control). The harness is `lms4run.py` in [post-quantum-cardano/preprod](https://github.com/cardanobikes/post-quantum-cardano/tree/main/preprod); the record is `2026-12-11-lms4.json` there.
+
+Not run on preprod: a `Classic` spend after a claim. With the canary claimed its token is burned, and that is the same as the refused case without the canary reference input, since no UTxO can hold the token any more. The canary repo's own run showed the gate's Ed25519 path closing after its TEST claim.
+
 ## Limits
 
 - **Not audited.** Research code, tested on a testnet.
@@ -267,6 +304,7 @@ A wallet of your own on preprod: [preprod/README.md](preprod/README.md).
 ## Layout
 
 - `validators/wallet_v3.ak`, `lib/lms_wallet_v3.ak`, `gen/make_vectors_v3.py`, `measure/v3/`, `measure/v3-casebool/`: v3, the BIKES wallet.
+- `validators/wallet_v4.ak`, `lib/lms_wallet_v4.ak`, `gen/make_vectors_v4.py`, `measure/v4/`, `measure/v4-casebool/`: v4, gated on the quantum canary.
 - `validators/wallet.ak`: the wallet (spend and mint) and its tests.
 - `lib/lms.ak`: the LMS verifier, the improve.blue `aiken-lms` entry `cardanochest-marker-byte`, unchanged.
 - `lib/lms_wallet.ak`: the state datum and the signed intent.
